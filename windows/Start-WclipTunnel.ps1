@@ -21,9 +21,10 @@
     session, ssh exits and is retried instead of sitting there without a forward. sshd
     releases the stale port once ClientAlive/TCP keepalive notices the old session is gone.
 
-    On Intune-managed boxes a logon task re-stamps a BOSSINFO\<user> ACE onto ~\.ssh, which
-    native OpenSSH refuses ("Bad owner or permissions"). Repair-SshConfigAcl strips it before
-    each attempt; it is a no-op on machines without that ACE.
+    On Intune-managed boxes a logon task re-stamps a domain/Entra ID ACE onto ~\.ssh, which
+    native OpenSSH refuses ("Bad owner or permissions"). Before each attempt,
+    Repair-SshConfigAcl resets ~\.ssh and ~\.ssh\config to SYSTEM, Administrators and the
+    current user whenever any other account has an ACE there; otherwise it is a no-op.
 
     If you hit a blocker running this, fix it here and update this header so the next run
     does not have to re-derive it.
@@ -52,16 +53,24 @@ function Repair-SshConfigAcl {
     $sshDir = Join-Path $env:USERPROFILE '.ssh'
     $sshConfig = Join-Path $sshDir 'config'
     $me = "$env:USERDOMAIN\$env:USERNAME"
+    # The accounts OpenSSH accepts on these paths: SYSTEM, Administrators, the current user.
+    $allowed = @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
     foreach ($path in @($sshDir, $sshConfig)) {
         if (-not (Test-Path $path)) { continue }
-        if ((& icacls $path 2>&1) -match 'BOSSINFO\\') {
-            Write-TunnelLog "stale Intune-stamped ACL on $path, stripping BOSSINFO\* ACE"
+        $foreign = (Get-Acl $path).Access.IdentityReference | ForEach-Object {
+            $ref = $_
+            try { $ref.Translate([Security.Principal.SecurityIdentifier]).Value } catch { $ref.Value }
+        } | Where-Object { $_ -notin $allowed } | Select-Object -Unique
+        if ($foreign) {
+            Write-TunnelLog "foreign ACE(s) on $path ($($foreign -join ', ')), resetting to SYSTEM/Administrators/$me"
             & icacls $path /inheritance:r | Out-Null
             if ($path -eq $sshDir) {
                 & icacls $path /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${me}:(OI)(CI)F" | Out-Null
             } else {
                 & icacls $path /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" "${me}:F" | Out-Null
             }
+            # An explicit (not inherited) foreign ACE survives the two steps above.
+            foreach ($id in $foreign) { & icacls $path /remove ($id -like 'S-1-*' ? "*$id" : $id) | Out-Null }
         }
     }
 }
