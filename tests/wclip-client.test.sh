@@ -67,6 +67,7 @@ with open(outdir + '/recv.port.tmp', 'w') as f:
     f.write(str(srv.server_address[1]))
 import os
 os.rename(outdir + '/recv.port.tmp', outdir + '/recv.port')
+srv.timeout = 10
 srv.handle_request()
 PY
   python3 -I "$d/recv.py" "$1" "$2" "$d" &
@@ -75,7 +76,11 @@ PY
   for i in $(seq 1 100); do [ -s "$d/recv.port" ] && break; sleep 0.1; done
   if [ -s "$d/recv.port" ]; then recv_port="$(cat "$d/recv.port")"; else recv_port=1; fail 'fake receiver did not start'; fi
 }
-stop_receiver() { if [ -n "$recv_pid" ]; then wait "$recv_pid" 2>/dev/null; recv_pid=""; fi; }
+# The client has returned by now, so the one request is done (files are written before
+# the reply); kill instead of waiting so a client that never connected can't hang the suite.
+stop_receiver() {
+  if [ -n "$recv_pid" ]; then kill "$recv_pid" 2>/dev/null; wait "$recv_pid" 2>/dev/null; recv_pid=""; fi
+}
 
 contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 starts()   { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
