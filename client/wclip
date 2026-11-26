@@ -31,7 +31,7 @@ die() {
   exit 1
 }
 
-format="" file="-" check=0 ps_file="" ps_name=""
+format="" file="-" file_given=0 check=0 ps_file="" ps_name=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --html) format=html ;;
@@ -40,9 +40,9 @@ while [ $# -gt 0 ]; do
     --ps-file) [ $# -ge 2 ] || die "--ps-file needs a FILE"; ps_file="$2"; shift ;;
     --name) [ $# -ge 2 ] || die "--name needs a NAME"; ps_name="$2"; shift ;;
     -h|--help) usage; exit 0 ;;
-    --) shift; [ $# -gt 0 ] && file="$1"; break ;;
+    --) shift; if [ $# -gt 0 ]; then file="$1"; file_given=1; fi; break ;;
     -?*) die "unknown option $1 (see --help)" ;;
-    *) file="$1" ;;
+    *) file="$1"; file_given=1 ;;
   esac
   shift
 done
@@ -51,18 +51,18 @@ command -v curl >/dev/null || die "curl not found"
 
 if [ -n "$ps_file" ]; then
   if [ -n "$format" ] || [ "$check" = 1 ]; then die "--ps-file cannot be combined with --html, --text or --check"; fi
+  if [ "$file_given" = 1 ]; then die "--ps-file takes its FILE from the option; unexpected extra argument ${file}"; fi
   if [ ! -f "$ps_file" ] || [ ! -r "$ps_file" ]; then die "cannot read ${ps_file}"; fi
   [ -n "$ps_name" ] || ps_name="$(basename -- "$ps_file")"
   case "$ps_name" in
-    .|..|*[!A-Za-z0-9._-]*|'') die "unsafe target name: ${ps_name}" ;;
+    .|..|*.|*[!A-Za-z0-9._-]*|'') die "unsafe target name: ${ps_name}" ;;
   esac
   command -v base64 >/dev/null || die "base64 not found"
   # Payload: source bytes without any leading UTF-8 BOM; PowerShell files get exactly one BOM.
   case "${ps_name,,}" in *.ps1|*.psm1|*.psd1) ps_bom=1 ;; *) ps_bom=0 ;; esac
   b64="$({ [ "$ps_bom" = 1 ] && printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$ps_file"; } | base64 -w0)"
-  # shellcheck disable=SC2016  # PowerShell variables, not shell ones
   ps_bytes="$(printf '%s' "$b64" | base64 -d | wc -c)"
-  ps_line="\$p=Join-Path (Get-Location).ProviderPath '${ps_name}'; [IO.File]::WriteAllBytes(\$p,[Convert]::FromBase64String('${b64}')); \"saved \$p (\$((Get-Item \$p).Length) bytes)\""
+  ps_line="\$p=Join-Path (Get-Location).ProviderPath '${ps_name}'; [IO.File]::WriteAllBytes(\$p,[Convert]::FromBase64String('${b64}')); \"saved \$p (\$((Get-Item -LiteralPath \$p).Length) bytes)\""
 elif [ -n "$ps_name" ]; then
   die "--name needs --ps-file"
 fi
@@ -95,8 +95,10 @@ clip_post() { # clip_post DATA-ARG  (curl --data-binary syntax: @file or @- for 
     --data-binary "$1" "${url}/clip" 2>&1
 }
 
-if [ -n "$ps_line" ] && [ "${#ps_line}" -gt "${WCLIP_PS_WARN:-8000}" ]; then
-  echo "wclip: warning: line is ${#ps_line} chars (over ${WCLIP_PS_WARN:-8000}); pasting into Windows PowerShell may be slow or truncated — compare the byte count it prints" >&2
+ps_warn="${WCLIP_PS_WARN:-8000}"
+case "$ps_warn" in ''|*[!0-9]*) ps_warn=8000 ;; esac
+if [ -n "$ps_line" ] && [ "${#ps_line}" -gt "$ps_warn" ]; then
+  echo "wclip: warning: line is ${#ps_line} chars (over ${ps_warn}); pasting into Windows PowerShell may be slow or truncated — compare the byte count it prints" >&2
 fi
 
 set +e

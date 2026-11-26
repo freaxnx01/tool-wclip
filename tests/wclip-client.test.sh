@@ -139,11 +139,17 @@ mkdir -p "$d/rt6"; roundtrip "$out" "$d/rt6"
 check 'empty .txt is a 0-byte file' bash -c '[ -f "$1" ] && [ "$(wc -c < "$1")" = 0 ]' _ "$d/rt6/e.txt"
 
 # --- unsafe names ------------------------------------------------------------
-for n in '../x' '..' '.' "a'b" 'a b'; do
+for n in '../x' '..' '.' '...' 'x.' "a'b" 'a b'; do
   run_wclip --ps-file "$d/src/Deploy.ps1" --name "$n"
   check "unsafe name rejected: $n" \
     bash -c '[ "$1" = 1 ] && [ -z "$2" ] && [[ "$3" == *"unsafe target name"* ]]' _ "$rc" "$out" "$err"
 done
+
+# --- wildcard characters in the target directory ------------------------------
+mkdir -p "$d/[x]dir"
+roundtrip "$line" "$d/[x]dir"
+check 'round-trip in a [x] directory prints the real byte count' \
+  bash -c '[[ "$1" == *"($(wc -c < "$2") bytes)" ]]' _ "$pwsh_out" "$d/[x]dir/Deploy.ps1"
 
 # --- no token ----------------------------------------------------------------
 mkdir -p "$d/emptycfg"
@@ -161,6 +167,10 @@ run_wclip --ps-file "$d/src/Deploy.ps1" --check
 check 'usage: --ps-file with --check' bash -c '[ "$1" = 1 ] && [ -z "$2" ]' _ "$rc" "$out"
 run_wclip --ps-file "$d/src/nope.ps1"
 check 'usage: unreadable --ps-file' bash -c '[ "$1" = 1 ] && [ -z "$2" ]' _ "$rc" "$out"
+
+run_wclip --ps-file "$d/src/Deploy.ps1" "$d/src/x.cmd"
+check 'usage: --ps-file with extra positional FILE' \
+  bash -c '[ "$1" = 1 ] && [ -z "$2" ] && [[ "$3" == "wclip: "* ]]' _ "$rc" "$out" "$err"
 
 # --- delivery to a receiver ---------------------------------------------------
 start_receiver 200 copied
@@ -194,6 +204,13 @@ start_receiver 200 copied
 WCLIP_PORT="$recv_port" run_wclip --ps-file "$d/src/Deploy.ps1"
 stop_receiver
 check 'no size warning for small file' bash -c '[[ "$1" != *warning* ]]' _ "$err"
+
+# non-numeric WCLIP_PS_WARN falls back quietly
+start_receiver 200 copied
+WCLIP_PS_WARN=abc WCLIP_PORT="$recv_port" run_wclip --ps-file "$d/src/Deploy.ps1"
+stop_receiver
+check 'non-numeric WCLIP_PS_WARN: rc 0' bash -c '[ "$1" = 0 ]' _ "$rc"
+check 'non-numeric WCLIP_PS_WARN: no bash error' bash -c '[[ "$1" != *"expression"* ]]' _ "$err"
 
 # plain text mode unchanged
 start_receiver 200 copied

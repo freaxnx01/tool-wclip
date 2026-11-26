@@ -153,13 +153,14 @@ wclip --ps-file FILE [--name NAME]
 | token file | `${XDG_CONFIG_HOME:-~/.config}/wclip/token` | Copy of `%LOCALAPPDATA%\wclip\token`. |
 
 Exit code is non-zero, with a message on stderr, when the receiver is unreachable (no tunnel,
-VPN down), the token is wrong (401), or the content is over 4 MB (413).
+VPN down), the token is wrong (401), or the content is over 4 MB (413). With `--ps-file` the
+line is also printed on stdout when delivery fails.
 
 ### Moving a script to an RDP-only host
 
 `wclip --ps-file Deploy.ps1` copies one line of PowerShell to the clipboard. Paste it into a
 PowerShell window on the target (e.g. an RDP session in `\\srv\share`) and it writes `Deploy.ps1`
-into the current directory, byte for byte, then prints `saved <path> (<n> bytes)`. Use
+into the current directory, byte for byte (except the BOM rule below), then prints `saved <path> (<n> bytes)`. Use
 `--name Other.ps1` to save it under a different name (letters, digits, `.`, `_`, `-` only).
 
 - PowerShell files (`.ps1`, `.psm1`, `.psd1`) get a UTF-8 BOM so Windows PowerShell 5.1 reads
