@@ -7,6 +7,7 @@ session, a terminal multiplexer pane, or a Claude Code session running there.
 wclip --html mail.html          # rich HTML (pastes formatted into Outlook/Word), plus a plain-text fallback
 git log -5 --oneline | wclip    # plain text from stdin
 wclip --check                   # is the Win11 side reachable?
+wclip --ps-file Deploy.ps1      # copy a one-line PowerShell command that recreates Deploy.ps1 when pasted
 ```
 
 ## Why not OSC 52?
@@ -140,16 +141,36 @@ Fixed:
 ```
 wclip [--html|--text] [FILE]   FILE or stdin; *.html/*.htm default to --html
 wclip --check                  receiver reachable?
+wclip --ps-file FILE [--name NAME]
+                               copy a PowerShell line that recreates FILE (as NAME, default basename)
 ```
 
 | Setting | Default | |
 |---|---|---|
 | `WCLIP_PORT` | `17790` | Must match `-Port` on the Windows side. |
 | `WCLIP_TOKEN` | — | Overrides the token file. |
+| `WCLIP_PS_WARN` | `8000` | `--ps-file` warns when its line is longer than this many characters. |
 | token file | `${XDG_CONFIG_HOME:-~/.config}/wclip/token` | Copy of `%LOCALAPPDATA%\wclip\token`. |
 
 Exit code is non-zero, with a message on stderr, when the receiver is unreachable (no tunnel,
 VPN down), the token is wrong (401), or the content is over 4 MB (413).
+
+### Moving a script to an RDP-only host
+
+`wclip --ps-file Deploy.ps1` copies one line of PowerShell to the clipboard. Paste it into a
+PowerShell window on the target (e.g. an RDP session in `\\srv\share`) and it writes `Deploy.ps1`
+into the current directory, byte for byte, then prints `saved <path> (<n> bytes)`. Use
+`--name Other.ps1` to save it under a different name (letters, digits, `.`, `_`, `-` only).
+
+- PowerShell files (`.ps1`, `.psm1`, `.psd1`) get a UTF-8 BOM so Windows PowerShell 5.1 reads
+  umlauts correctly; any existing BOM is replaced, never doubled. Other files (`.cmd`, JSON, ...)
+  are written verbatim, without a BOM.
+- If the receiver can't be reached, or answers an error such as 401, the line is printed on
+  stdout (exit 1) so you can copy it by hand.
+- The line grows with the file (base64). Above `WCLIP_PS_WARN` characters (default 8000) the
+  client warns that pasting may be slow or truncated. The real paste limit of Windows
+  PowerShell 5.1 has not been measured; compare the byte count the pasted line prints with the
+  one the client reports.
 
 ## Using it from Claude Code
 
@@ -185,6 +206,13 @@ pwsh -NoProfile -File tests/Wclip.Tests.ps1
 ```
 
 These check the CF_HTML byte offsets (including non-ASCII) and the plain-text fallback.
+
+```sh
+bash tests/wclip-client.test.sh   # needs python3 and pwsh; uses a fake local receiver
+```
+
+This checks the client, including `--ps-file` round trips through PowerShell. It never touches
+a real clipboard or receiver.
 
 ## License
 
