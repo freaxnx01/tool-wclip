@@ -169,9 +169,10 @@ into the current directory, byte for byte (except the BOM rule below), then prin
 - If the receiver can't be reached, or answers an error such as 401, the line is printed on
   stdout (exit 1) so you can copy it by hand.
 - The line grows with the file (base64). Above `WCLIP_PS_WARN` characters (default 8000) the
-  client warns that pasting may be slow or truncated. The real paste limit of Windows
-  PowerShell 5.1 has not been measured; compare the byte count the pasted line prints with the
-  one the client reports.
+  client warns that pasting may be slow or truncated. A 5.7 KB line was verified on Windows
+  PowerShell 5.1 with PSReadLine; while it pastes, PSReadLine redraws the long line several
+  times, which is harmless. The upper limit hasn't been measured, so compare the byte count the
+  pasted line prints with the one the client reports.
 
 ## Using it from Claude Code
 
