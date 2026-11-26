@@ -3,6 +3,8 @@
 #
 #   wclip [--html|--text] [FILE]      reads FILE, or stdin when FILE is omitted or "-"
 #   wclip --check                     is the receiver reachable through the tunnel?
+#   wclip --ps-file FILE [--name NAME]  copy a one-line PowerShell command that recreates
+#                                     FILE (as NAME, default basename FILE) when pasted
 #
 # Talks to the wclip receiver on the Win11 box at http://localhost:$WCLIP_PORT, reached
 # through the SSH reverse tunnel the Win11 box keeps open (or directly under WSL2 mirrored
@@ -20,14 +22,22 @@ token_file="${XDG_CONFIG_HOME:-$HOME/.config}/wclip/token"
 url="http://localhost:${port}"
 
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
-die() { echo "wclip: $*" >&2; exit 1; }
+ps_line=""
+# On failure with a ready --ps-file line, print it so it can still be copied by hand.
+die() {
+  if [ -n "$ps_line" ]; then printf '%s\n' "$ps_line"; fi
+  echo "wclip: $*" >&2
+  exit 1
+}
 
-format="" file="-" check=0
+format="" file="-" check=0 ps_file="" ps_name=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --html) format=html ;;
     --text) format=text ;;
     --check) check=1 ;;
+    --ps-file) [ $# -ge 2 ] || die "--ps-file needs a FILE"; ps_file="$2"; shift ;;
+    --name) [ $# -ge 2 ] || die "--name needs a NAME"; ps_name="$2"; shift ;;
     -h|--help) usage; exit 0 ;;
     --) shift; [ $# -gt 0 ] && file="$1"; break ;;
     -?*) die "unknown option $1 (see --help)" ;;
@@ -37,6 +47,23 @@ while [ $# -gt 0 ]; do
 done
 
 command -v curl >/dev/null || die "curl not found"
+
+if [ -n "$ps_file" ]; then
+  if [ -n "$format" ] || [ "$check" = 1 ]; then die "--ps-file cannot be combined with --html, --text or --check"; fi
+  if [ ! -f "$ps_file" ] || [ ! -r "$ps_file" ]; then die "cannot read ${ps_file}"; fi
+  [ -n "$ps_name" ] || ps_name="$(basename -- "$ps_file")"
+  case "$ps_name" in
+    .|..|*[!A-Za-z0-9._-]*|'') die "unsafe target name: ${ps_name}" ;;
+  esac
+  command -v base64 >/dev/null || die "base64 not found"
+  # Payload: source bytes without any leading UTF-8 BOM; PowerShell files get exactly one BOM.
+  case "${ps_name,,}" in *.ps1|*.psm1|*.psd1) ps_bom=1 ;; *) ps_bom=0 ;; esac
+  b64="$({ [ "$ps_bom" = 1 ] && printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$ps_file"; } | base64 -w0)"
+  # shellcheck disable=SC2016  # PowerShell variables, not shell ones
+  ps_line="\$p=Join-Path (Get-Location).ProviderPath '${ps_name}'; [IO.File]::WriteAllBytes(\$p,[Convert]::FromBase64String('${b64}')); \"saved \$p (\$((Get-Item \$p).Length) bytes)\""
+elif [ -n "$ps_name" ]; then
+  die "--name needs --ps-file"
+fi
 
 unreachable() {
   die "no receiver on ${url} — is the Win11 receiver running and the reverse tunnel up? (Win11: Get-ScheduledTask -TaskPath '\\Custom\\' -TaskName 'wclip*')"
@@ -60,10 +87,18 @@ fi
 [ "$format" = html ] && ctype="text/html; charset=utf-8" || ctype="text/plain; charset=utf-8"
 [ "$file" = "-" ] || [ -r "$file" ] || die "cannot read ${file}"
 
+clip_post() { # clip_post DATA-ARG  (curl --data-binary syntax: @file or @- for stdin)
+  curl -sS --max-time 15 -w '\n%{http_code}' \
+    -H "Authorization: Bearer ${token}" -H "Content-Type: ${ctype}" -H 'Expect:' \
+    --data-binary "$1" "${url}/clip" 2>&1
+}
+
 set +e
-reply="$(curl -sS --max-time 15 -w '\n%{http_code}' \
-  -H "Authorization: Bearer ${token}" -H "Content-Type: ${ctype}" \
-  --data-binary "@${file}" "${url}/clip" 2>&1)"
+if [ -n "$ps_line" ]; then
+  reply="$(printf '%s' "$ps_line" | clip_post @-)"
+else
+  reply="$(clip_post "@${file}")"
+fi
 rc=$?
 set -e
 case $rc in
