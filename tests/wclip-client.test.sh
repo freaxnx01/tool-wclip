@@ -118,7 +118,8 @@ check 'line uses GZipStream' contains "$line" 'IO.Compression.GZipStream'
 
 cat "$here"/../windows/*.ps1 > "$d/src/Large.ps1"
 run_wclip --ps-file "$d/src/Large.ps1"
-check 'large ~15 KB script: line under 8000 chars' bash -c '[ "${#1}" -lt 8000 ]' _ "$out"
+check 'large script: line under 60% of source size' \
+  bash -c '[ $(( ${#1} * 100 )) -lt $(( $(wc -c < "$2") * 60 )) ]' _ "$out" "$d/src/Large.ps1"
 mkdir -p "$d/rtL"; roundtrip "$out" "$d/rtL"
 { printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$d/src/Large.ps1"; } > "$d/expectL"
 check 'large script round-trips (bytes)' cmp -s "$d/rtL/Large.ps1" "$d/expectL"

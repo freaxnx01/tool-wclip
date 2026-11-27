@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `--ps-file` gzips the payload so scripts up to ~20 KB fit in one paste (#2).
+- `--ps-file` gzips the payload so the line is about half the source size and typical scripts up to ~15 KB fit in one paste (#2).
 
 ## [0.1.0] - 2026-10-16
 

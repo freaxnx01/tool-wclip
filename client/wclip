@@ -12,8 +12,9 @@
 #
 # Config: WCLIP_PORT (default 17790), WCLIP_TOKEN or the token file
 # ${XDG_CONFIG_HOME:-~/.config}/wclip/token (copy of %LOCALAPPDATA%\wclip\token on Win11),
-# --ps-file gzips its payload (needs gzip on this host).
 # WCLIP_PS_WARN (default 8000): --ps-file warns when its line is longer than this many chars.
+# --ps-file gzips its payload (needs gzip on this host); the line is about half the source
+# size, so typical scripts up to ~15 KB stay under that warning.
 #
 # If you hit a blocker running this, fix it here and update this header so the next run
 # does not have to re-derive it.
