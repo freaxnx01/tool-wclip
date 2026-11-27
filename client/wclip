@@ -12,6 +12,7 @@
 #
 # Config: WCLIP_PORT (default 17790), WCLIP_TOKEN or the token file
 # ${XDG_CONFIG_HOME:-~/.config}/wclip/token (copy of %LOCALAPPDATA%\wclip\token on Win11),
+# --ps-file gzips its payload (needs gzip on this host).
 # WCLIP_PS_WARN (default 8000): --ps-file warns when its line is longer than this many chars.
 #
 # If you hit a blocker running this, fix it here and update this header so the next run
@@ -58,11 +59,15 @@ if [ -n "$ps_file" ]; then
     .|..|*.|*[!A-Za-z0-9._-]*|'') die "unsafe target name: ${ps_name}" ;;
   esac
   command -v base64 >/dev/null || die "base64 not found"
+  command -v gzip >/dev/null || die "gzip not found"
   # Payload: source bytes without any leading UTF-8 BOM; PowerShell files get exactly one BOM.
+  # It is gzipped (-n: no name/timestamp) before base64 so ~20 KB scripts fit in one paste.
   case "${ps_name,,}" in *.ps1|*.psm1|*.psd1) ps_bom=1 ;; *) ps_bom=0 ;; esac
-  b64="$({ [ "$ps_bom" = 1 ] && printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$ps_file"; } | base64 -w0)"
-  ps_bytes="$(printf '%s' "$b64" | base64 -d | wc -c)"
-  ps_line="\$p=Join-Path (Get-Location).ProviderPath '${ps_name}'; [IO.File]::WriteAllBytes(\$p,[Convert]::FromBase64String('${b64}')); \"saved \$p (\$((Get-Item -LiteralPath \$p).Length) bytes)\""
+  ps_payload() { { [ "$ps_bom" = 1 ] && printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$ps_file"; }; }
+  b64="$(ps_payload | gzip -9n -c | base64 -w0)"
+  ps_bytes="$(ps_payload | wc -c)"
+  # 5.1-safe: New-Object with (,$bytes), GZipStream.CopyTo (.NET 4.0+), no Add-Type.
+  ps_line="\$p=Join-Path (Get-Location).ProviderPath '${ps_name}'; \$z=New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('${b64}'))),[IO.Compression.CompressionMode]::Decompress); \$m=New-Object IO.MemoryStream; \$z.CopyTo(\$m); [IO.File]::WriteAllBytes(\$p,\$m.ToArray()); \"saved \$p (\$((Get-Item -LiteralPath \$p).Length) bytes)\""
 elif [ -n "$ps_name" ]; then
   die "--name needs --ps-file"
 fi

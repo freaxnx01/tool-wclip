@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `wclip --ps-file FILE [--name NAME]`: copies a one-line PowerShell command that recreates FILE
   when pasted on an RDP-only host; warns above `WCLIP_PS_WARN` characters.
 
+### Changed
+
+- `--ps-file` gzips the payload so scripts up to ~20 KB fit in one paste (#2).
+
 ## [0.1.0] - 2026-10-16
 
 ### Added

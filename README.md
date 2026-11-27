@@ -51,7 +51,7 @@ Prerequisites:
 - **Win11:** PowerShell 7, native OpenSSH, and key-based `ssh <host>` working without a
   prompt.
 
-- **Linux host:** `bash` and `curl`.
+- **Linux host:** `bash`, `curl` and `gzip`.
 
 ```powershell
 cd windows
@@ -168,7 +168,8 @@ into the current directory, byte for byte (except the BOM rule below), then prin
   are written verbatim, without a BOM.
 - If the receiver can't be reached, or answers an error such as 401, the line is printed on
   stdout (exit 1) so you can copy it by hand.
-- The line grows with the file (base64). Above `WCLIP_PS_WARN` characters (default 8000) the
+- The payload is gzip-compressed before base64 (about 40 % of the plain-base64 size), so scripts
+  up to roughly 20 KB stay under the 8000-character warning. Above `WCLIP_PS_WARN` characters (default 8000) the
   client warns that pasting may be slow or truncated. A 5.7 KB line was verified on Windows
   PowerShell 5.1 with PSReadLine; while it pastes, PSReadLine redraws the long line several
   times, which is harmless. The upper limit hasn't been measured, so compare the byte count the

@@ -114,6 +114,20 @@ check 'round-trip .ps1 adds BOM (bytes)' cmp -s "$d/rt1/Deploy.ps1" "$d/expect1"
 check 'round-trip prints saved line' \
   bash -c '[[ "$1" =~ saved\ .*Deploy.ps1\ \([0-9]+\ bytes\) ]]' _ "$pwsh_out"
 
+check 'line uses GZipStream' contains "$line" 'IO.Compression.GZipStream'
+
+cat "$here"/../windows/*.ps1 > "$d/src/Large.ps1"
+run_wclip --ps-file "$d/src/Large.ps1"
+check 'large ~15 KB script: line under 8000 chars' bash -c '[ "${#1}" -lt 8000 ]' _ "$out"
+mkdir -p "$d/rtL"; roundtrip "$out" "$d/rtL"
+{ printf '\xEF\xBB\xBF'; LC_ALL=C sed '1s/^\xEF\xBB\xBF//' "$d/src/Large.ps1"; } > "$d/expectL"
+check 'large script round-trips (bytes)' cmp -s "$d/rtL/Large.ps1" "$d/expectL"
+
+head -c 3000 /dev/urandom > "$d/src/rand.bin"
+run_wclip --ps-file "$d/src/rand.bin"
+mkdir -p "$d/rtR"; roundtrip "$out" "$d/rtR"
+check 'random bytes round-trip (bytes)' cmp -s "$d/rtR/rand.bin" "$d/src/rand.bin"
+
 run_wclip --ps-file "$d/src/Bom.ps1"
 mkdir -p "$d/rt2"; roundtrip "$out" "$d/rt2"
 check 'existing BOM not doubled (bytes)' cmp -s "$d/rt2/Bom.ps1" "$d/expect1"
