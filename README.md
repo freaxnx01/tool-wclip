@@ -171,11 +171,10 @@ into the current directory, byte for byte (except the BOM rule below), then prin
 - The payload is gzip-compressed before base64, so the line is about half the size of the
   source (a 15.5 KB script gave a 7.8 K-char line) and typical scripts up to ~15 KB stay under
   the 8000-character warning. Above `WCLIP_PS_WARN` characters (default 8000) the client warns
-  that pasting may be slow or truncated. Pasting a 5.7 KB line was verified on Windows
-  PowerShell 5.1 with PSReadLine; while it pastes, PSReadLine redraws the long line several
-  times, which is harmless. The gzip decode is verified on PowerShell 7 by the test suite. The
-  upper limit hasn't been measured, so compare the byte count the pasted line prints with the
-  one the client reports.
+  that pasting may be slow or truncated. An 8.1 K-char gzip line (a 15.8 KB script with
+  umlauts) was verified on Windows PowerShell 5.1 with PSReadLine; while it pastes, PSReadLine
+  redraws the long line several times, which is harmless. The upper limit hasn't been measured,
+  so compare the byte count the pasted line prints with the one the client reports.
 
 ## Using it from Claude Code
 
